@@ -1,0 +1,7 @@
+streamlit>=1.37
+openai>=1.30
+beautifulsoup4>=4.12
+requests>=2.31
+tiktoken>=0.7
+pydantic>=2.7
+python-dotenv>=1.0
