@@ -4,11 +4,24 @@ Export + cost tracking.
 import re
 
 
+def _demote_headings(text: str) -> str:
+    """Demote a brochure headline by one level: # -> ##, ## -> ###.
+
+    The brochure starts with its own '# ' headline. In the full
+    report that headline must be a section heading, not a second
+    document title, so demote it. '### ' subsections are left
+    as they are, so the report does not skip a heading level.
+    """
+    text = re.sub(r"^## ", "### ", text, flags=re.MULTILINE)
+    text = re.sub(r"^# ", "## ", text, flags=re.MULTILINE)
+    return text
+
+
 def export_markdown(title: str, summary: str, brochure: str,
                     comparison_table: str = "", comparison_summary: str = "") -> str:
     """Build the full report as one Markdown string."""
     parts = [f"# {title}\n", f"## Summary\n\n{summary}\n",
-             f"## Brochure\n\n{brochure}\n"]
+             f"## Brochure\n\n{_demote_headings(brochure)}\n"]
     if comparison_table:
         parts.append(f"## Competitor Comparison\n\n{comparison_table}\n")
     if comparison_summary:

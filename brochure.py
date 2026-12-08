@@ -36,8 +36,12 @@ def generate_brochure(company_name: str, website_text: str,
     if relevant_text:
         content += "\n\n--- Extra pages ---\n" + relevant_text[:6000]
     messages = [
-        {"role": "system", "content": "You write beautiful, persuasive marketing brochures for companies. Use Markdown, with a catchy headline, what makes them special, their services, why choose them, and a call to action. Do not invent facts not in the text."},
+        {"role": "system", "content": "You write beautiful, persuasive marketing brochures for companies. Use Markdown. Start with a single '# ' headline, use '## ' for section headings, and include what makes them special, their services, why choose them, and a call to action. Do not invent facts not in the text."},
         {"role": "user", "content": f"Write a brochure for {company_name} based on this website text:\n\n{content}"},
     ]
-    return call_llm(messages)
+    text, usage = call_llm(messages)
+    text = text.strip()
+    if not text.startswith("# "):
+        text = f"# {company_name}\n\n{text}"
+    return text, usage
 

@@ -10,7 +10,13 @@ load_dotenv()
 
 from brochure import generate_brochure, pick_relevant_links
 from comparison import build_comparison_table, generate_comparison_summary
-from competitors import get_competitors, validate_url
+from competitors import (
+    KEEP_COUNT,
+    get_competitors,
+    is_matching_profile,
+    is_usable_text,
+    validate_url,
+)
 from crawler import crawl_website, get_website_content
 from llm import extract_company_profile, summarize_company
 from models import CompanyProfile
@@ -30,6 +36,7 @@ if st.button("Analyze company", type="primary") and url:
         st.stop()
 
     usages = []
+    st.session_state.pop("suggested", None)
     with st.spinner("Crawling the website…"):
         pages = crawl_website(url, max_pages=max_pages)
         if not pages:
@@ -38,6 +45,12 @@ if st.button("Analyze company", type="primary") and url:
         website_text = get_website_content(url, max_pages=max_pages) if False else "\n\n".join(
             f"--- Page: {p['title']} ({p['url']}) ---\n{p['text']}" for p in pages
         )
+        if len(website_text) < 200:
+            st.error(
+                f"Crawled only {len(website_text):,} characters — not enough readable text "
+                "to analyse this site. It may block bots. Try a smaller site first."
+            )
+            st.stop()
         st.session_state["pages"] = pages
         st.session_state["website_text"] = website_text
         st.success(f"Crawled {len(pages)} pages, {len(website_text):,} characters.")
@@ -122,19 +135,34 @@ if "profile" in st.session_state:
         all_companies: list[tuple[str, CompanyProfile]] = [
             (st.session_state["profile"].name, st.session_state["profile"])
         ]
+        main_industry = st.session_state["profile"].industry
+        skipped: list[str] = []
         with st.spinner("Crawling competitors…"):
             for comp in comp_objs:
+                if len(all_companies) - 1 >= KEEP_COUNT:
+                    skipped.append(f"{comp.name} — already have {KEEP_COUNT} verified competitors")
+                    continue
                 ok, fixed = validate_url(comp.website)
                 if not ok:
-                    st.warning(f"Skipping {comp.name} — website didn't load: {comp.website}")
+                    skipped.append(f"{comp.name} — website didn't load: {comp.website}")
                     continue
                 text = get_website_content(fixed, max_pages=5)
-                if len(text) < 200:
-                    st.warning(f"Skipping {comp.name} — almost no readable text (bot-protected site?).")
+                if not is_usable_text(text):
+                    skipped.append(f"{comp.name} — almost no readable text, or a parked-domain page (bot-protected site?).")
                     continue
                 prof, u = extract_company_profile(text)
                 usages.append(u)
+                if mode == "Let AI suggest them" and not is_matching_profile(prof, main_industry):
+                    skipped.append(f"{comp.name} — website is about {prof.industry}, not {main_industry}")
+                    continue
                 all_companies.append((comp.name, prof))
+
+        for reason in skipped:
+            st.warning(f"Skipping {reason}")
+        if len(all_companies) < 2:
+            st.error("No competitors could be verified — all suggested sites were skipped. Try manual entry instead.")
+            st.stop()
+        st.caption(f"Kept {len(all_companies) - 1} of {len(comp_objs)} competitors in the comparison.")
 
         table = build_comparison_table(all_companies)
         insight, u = generate_comparison_summary(all_companies)
